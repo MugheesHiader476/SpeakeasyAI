@@ -1,5 +1,25 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Billing
+
+Safepay recurring billing and Neon persistence are wired into the Basic and Pro
+plans. Follow [`docs/SAFEPAY_SETUP.md`](docs/SAFEPAY_SETUP.md) to add sandbox or
+production credentials, create the billing tables, and register the signed
+webhook endpoint.
+
+After creating `.env.local`, verify configuration and prepare the database:
+
+```bash
+pnpm config:check
+pnpm db:migrate
+pnpm db:check
+pnpm db:smoke
+```
+
+Video-to-blog generation uses a server-only `GROQ_API_KEY` for Groq Whisper
+transcription and structured blog generation. See `.env.example` for the
+required variable name. Signed-in users can open the feature at `/studio`.
+
 ## Getting Started
 
 First, run the development server:
