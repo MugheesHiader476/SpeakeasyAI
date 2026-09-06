@@ -18,6 +18,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import {
+  MAX_DIRECT_MEDIA_FILE_SIZE,
   MAX_MEDIA_FILE_SIZE_LABEL,
   mediaFileSchema,
   type VideoToBlogResult,
@@ -222,33 +223,58 @@ export function VideoToBlogStudio() {
     try {
       if (!userId) throw new Error("Sign in before uploading a recording.");
 
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-      const blob = await upload(
-        `recordings/${userId}/${crypto.randomUUID()}-${safeName}`,
-        file,
-        {
-          access: "private",
-          contentType: file.type || undefined,
-          handleUploadUrl: "/api/video-to-blog/upload",
-          multipart: true,
-          onUploadProgress: ({ percentage }) => {
-            if (percentage >= 100) setStage(1);
-          },
-        },
-      );
+      let response: Response;
+      let uploadedBlobUrl: string | null = null;
 
-      const response = await fetch("/api/video-to-blog", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          blobUrl: blob.url,
-          language: formData.get("language"),
-          tone: formData.get("tone"),
-          length: formData.get("length"),
-          targetAudience: formData.get("targetAudience"),
-          additionalInstructions: formData.get("additionalInstructions"),
-        }),
-      });
+      try {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+        const blob = await upload(
+          `recordings/${userId}/${crypto.randomUUID()}-${safeName}`,
+          file,
+          {
+            access: "private",
+            contentType: file.type || undefined,
+            handleUploadUrl: "/api/video-to-blog/upload",
+            multipart: true,
+            onUploadProgress: ({ percentage }) => {
+              if (percentage >= 100) setStage(1);
+            },
+          },
+        );
+
+        uploadedBlobUrl = blob.url;
+      } catch (uploadError) {
+        if (file.size > MAX_DIRECT_MEDIA_FILE_SIZE) {
+          throw new Error(
+            "Recording storage is not connected. Create a private Vercel Blob store, ensure BLOB_READ_WRITE_TOKEN is available, and redeploy.",
+            { cause: uploadError },
+          );
+        }
+      }
+
+      if (uploadedBlobUrl) {
+        response = await fetch("/api/video-to-blog", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            blobUrl: uploadedBlobUrl,
+            language: formData.get("language"),
+            tone: formData.get("tone"),
+            length: formData.get("length"),
+            targetAudience: formData.get("targetAudience"),
+            additionalInstructions: formData.get("additionalInstructions"),
+          }),
+        });
+      } else {
+        // Small recordings can safely use the Function without crossing
+        // Vercel's request-body limit when Blob has not been configured yet.
+        formData.set("file", file);
+        setStage(1);
+        response = await fetch("/api/video-to-blog", {
+          method: "POST",
+          body: formData,
+        });
+      }
       const payload = (await response.json().catch(() => ({}))) as
         | { success: true; data: VideoToBlogResult }
         | ErrorResponse;

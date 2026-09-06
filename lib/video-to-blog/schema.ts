@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const MAX_MEDIA_FILE_SIZE = 25 * 1024 * 1024;
 export const MAX_MEDIA_FILE_SIZE_LABEL = "25 MB";
+// Leave room for multipart boundaries beneath Vercel's 4.5 MB request limit.
+export const MAX_DIRECT_MEDIA_FILE_SIZE = 4 * 1024 * 1024;
 
 export const supportedMediaMimeTypes = new Set([
   "audio/flac",

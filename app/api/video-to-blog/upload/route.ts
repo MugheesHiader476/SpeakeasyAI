@@ -33,6 +33,16 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
+      return Response.json(
+        {
+          error:
+            "Recording storage is not connected. Add BLOB_READ_WRITE_TOKEN in Vercel and redeploy.",
+        },
+        { status: 503 },
+      );
+    }
+
     const response = await handleUpload({
       body,
       request,
