@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
+import { issueSignedToken } from "@vercel/blob";
 import {
-  handleUpload,
-  type HandleUploadBody,
+  handleUploadPresigned,
+  type HandleUploadPresignedBody,
 } from "@vercel/blob/client";
 
 import { recordingBlobUserPrefix } from "@/lib/video-to-blog/blob.server";
@@ -24,29 +25,32 @@ function isSameOrigin(request: Request): boolean {
 }
 
 export async function POST(request: Request) {
-  let body: HandleUploadBody;
+  let body: HandleUploadPresignedBody;
 
   try {
-    body = (await request.json()) as HandleUploadBody;
+    body = (await request.json()) as HandleUploadPresignedBody;
   } catch {
     return Response.json({ error: "Invalid upload request." }, { status: 400 });
   }
 
   try {
-    if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
+    if (
+      !process.env.BLOB_STORE_ID?.trim() ||
+      !process.env.BLOB_WEBHOOK_PUBLIC_KEY?.trim()
+    ) {
       return Response.json(
         {
           error:
-            "Recording storage is not connected. Add BLOB_READ_WRITE_TOKEN in Vercel and redeploy.",
+            "Recording storage is not connected to this deployment. Connect the Blob store to Production and redeploy.",
         },
         { status: 503 },
       );
     }
 
-    const response = await handleUpload({
+    const response = await handleUploadPresigned({
       body,
       request,
-      onBeforeGenerateToken: async (pathname) => {
+      getSignedToken: async (pathname) => {
         const { userId } = await auth();
 
         if (!userId) throw new Error("Sign in before uploading a recording.");
@@ -57,11 +61,24 @@ export async function POST(request: Request) {
           throw new Error("Invalid recording destination.");
         }
 
-        return {
+        const validUntil = Date.now() + 15 * 60 * 1_000;
+        const token = await issueSignedToken({
+          pathname,
+          operations: ["put"],
           allowedContentTypes: [...supportedMediaMimeTypes],
           maximumSizeInBytes: MAX_MEDIA_FILE_SIZE,
-          addRandomSuffix: true,
-          tokenPayload: userId,
+          validUntil,
+        });
+
+        return {
+          token,
+          urlOptions: {
+            allowedContentTypes: [...supportedMediaMimeTypes],
+            maximumSizeInBytes: MAX_MEDIA_FILE_SIZE,
+            addRandomSuffix: true,
+            validUntil,
+            tokenPayload: userId,
+          },
         };
       },
     });

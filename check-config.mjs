@@ -15,7 +15,8 @@ const requiredVariables = [
   "SAFEPAY_APP_URL",
   "DATABASE_URL",
   "GROQ_API_KEY",
-  "BLOB_READ_WRITE_TOKEN",
+  "BLOB_STORE_ID",
+  "BLOB_WEBHOOK_PUBLIC_KEY",
 ];
 
 const errors = [];

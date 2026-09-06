@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import { upload } from "@vercel/blob/client";
+import { uploadPresigned } from "@vercel/blob/client";
 import {
   AudioLines,
   Check,
@@ -228,7 +228,7 @@ export function VideoToBlogStudio() {
 
       try {
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-        const blob = await upload(
+        const blob = await uploadPresigned(
           `recordings/${userId}/${crypto.randomUUID()}-${safeName}`,
           file,
           {
@@ -246,7 +246,7 @@ export function VideoToBlogStudio() {
       } catch (uploadError) {
         if (file.size > MAX_DIRECT_MEDIA_FILE_SIZE) {
           throw new Error(
-            "Recording storage is not connected. Create a private Vercel Blob store, ensure BLOB_READ_WRITE_TOKEN is available, and redeploy.",
+            "Recording storage is not connected to this production deployment. Connect the private Blob store to Production and redeploy.",
             { cause: uploadError },
           );
         }

@@ -39,7 +39,8 @@ NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/
 NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/
 
 GROQ_API_KEY=
-BLOB_READ_WRITE_TOKEN=
+BLOB_STORE_ID=
+BLOB_WEBHOOK_PUBLIC_KEY=
 
 DATABASE_URL=
 
@@ -87,12 +88,15 @@ Open `http://localhost:3000` and sign in. The recording studio is available at
 ## Private recording uploads
 
 In the Vercel project, open **Storage**, create a **private Blob store**, and
-connect it to this project. Vercel supplies `BLOB_READ_WRITE_TOKEN`; copy it to
-`.env.local` for local development.
+connect it to this project for Production and Preview. Vercel supplies
+`BLOB_STORE_ID`, `BLOB_WEBHOOK_PUBLIC_KEY`, and a short-lived OIDC credential to
+deployed Functions. Long-lived read-write tokens are not required. Use
+`vercel env pull` when you need the connected values for local development.
 
-The browser uploads recordings directly to the private store. SpeakEasy then
-checks that the blob belongs to the signed-in user, retrieves it server-side,
-sends it to Groq for transcription, and deletes it after processing.
+The server uses OIDC to issue a narrowly scoped upload URL that expires after
+15 minutes. The browser uploads recordings directly to the private store.
+SpeakEasy then checks that the blob belongs to the signed-in user, retrieves it
+server-side, sends it to Groq for transcription, and deletes it after processing.
 
 ## Safepay billing setup
 
