@@ -7,8 +7,12 @@ import {
   VideoToBlogServiceError,
 } from "@/lib/groq/video-to-blog.server";
 import {
-  MAX_MEDIA_FILE_SIZE,
-  videoToBlogInputSchema,
+  deleteRecordingBlob,
+  getRecordingFromBlob,
+  isOwnedRecordingBlobUrl,
+} from "@/lib/video-to-blog/blob.server";
+import {
+  videoToBlogBlobInputSchema,
   videoToBlogResultSchema,
 } from "@/lib/video-to-blog/schema";
 
@@ -36,17 +40,6 @@ function errorResponse(code: ApiErrorCode | VideoToBlogServiceError["code"], mes
   );
 }
 
-function fileValidationError(file: unknown, message: string) {
-  if (file instanceof File && file.size > MAX_MEDIA_FILE_SIZE) {
-    return errorResponse("FILE_TOO_LARGE", message, 413);
-  }
-  if (file instanceof File && file.size === 0) {
-    return errorResponse("EMPTY_FILE", message, 400);
-  }
-  if (file instanceof File) return errorResponse("INVALID_FILE_TYPE", message, 415);
-  return errorResponse("INVALID_FILE", message, 400);
-}
-
 function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
@@ -68,42 +61,28 @@ export async function POST(request: Request) {
     return errorResponse("INVALID_REQUEST", "This request did not come from SpeakEasy.", 403);
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_MEDIA_FILE_SIZE + 1_000_000) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse("INVALID_REQUEST", "Submit a valid recording request.", 400);
+  }
+
+  const parsed = videoToBlogBlobInputSchema.safeParse(body);
+
+  if (!parsed.success) {
     return errorResponse(
-      "FILE_TOO_LARGE",
-      "File exceeds the 25 MB transcription limit. Please upload a smaller or compressed video/audio file.",
-      413,
+      "INVALID_REQUEST",
+      parsed.error.issues[0]?.message ?? "Invalid upload settings.",
+      400,
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return errorResponse("INVALID_REQUEST", "Upload a valid multipart form.", 400);
-  }
-
-  const rawFile = formData.get("file");
-  const parsed = videoToBlogInputSchema.safeParse({
-    file: rawFile,
-    language: formData.get("language"),
-    tone: formData.get("tone") ?? undefined,
-    length: formData.get("length") ?? undefined,
-    targetAudience: formData.get("targetAudience"),
-    additionalInstructions: formData.get("additionalInstructions"),
-  });
-
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    if (issue?.path[0] === "file") {
-      return fileValidationError(rawFile, issue.message);
-    }
-    return errorResponse("INVALID_REQUEST", issue?.message ?? "Invalid upload settings.", 400);
-  }
+  const { blobUrl, ...settings } = parsed.data;
+  const canDeleteBlob = isOwnedRecordingBlobUrl(blobUrl, userId);
 
   try {
-    const { file, ...settings } = parsed.data;
+    const file = await getRecordingFromBlob(blobUrl, userId);
     const transcript = await transcribeMedia(file, settings.language);
     const blog = await generateBlogFromTranscript(transcript, settings);
     const result = videoToBlogResultSchema.parse({ transcript, blog });
@@ -129,5 +108,13 @@ export async function POST(request: Request) {
       error: error instanceof Error ? error.name : "UnknownError",
     });
     return errorResponse("INTERNAL_ERROR", "Something went wrong. Please try again.", 500);
+  } finally {
+    if (canDeleteBlob) {
+      await deleteRecordingBlob(blobUrl).catch((error) => {
+        console.error("Uploaded recording cleanup failed", {
+          error: error instanceof Error ? error.name : "UnknownError",
+        });
+      });
+    }
   }
 }

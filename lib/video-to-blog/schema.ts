@@ -97,6 +97,10 @@ export const videoToBlogInputSchema = videoToBlogSettingsSchema.extend({
   file: mediaFileSchema,
 });
 
+export const videoToBlogBlobInputSchema = videoToBlogSettingsSchema.extend({
+  blobUrl: z.url(),
+});
+
 export const transcriptionSchema = z.object({
   text: z.string().trim().min(1, "No speech could be detected in this media file.").max(400_000),
 });

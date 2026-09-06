@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
+import { upload } from "@vercel/blob/client";
 import {
   AudioLines,
   Check,
@@ -168,6 +170,7 @@ function ResultView({
 }
 
 export function VideoToBlogStudio() {
+  const { userId } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -211,17 +214,40 @@ export function VideoToBlogStudio() {
     event.preventDefault();
     if (!file || isProcessing) return;
 
-    const formElement = event.currentTarget;
-    const formData = new FormData(formElement);
-    formData.set("file", file);
+    const formData = new FormData(event.currentTarget);
     setRequestError(null);
     setIsProcessing(true);
     setStage(0);
 
     try {
+      if (!userId) throw new Error("Sign in before uploading a recording.");
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const blob = await upload(
+        `recordings/${userId}/${crypto.randomUUID()}-${safeName}`,
+        file,
+        {
+          access: "private",
+          contentType: file.type || undefined,
+          handleUploadUrl: "/api/video-to-blog/upload",
+          multipart: true,
+          onUploadProgress: ({ percentage }) => {
+            if (percentage >= 100) setStage(1);
+          },
+        },
+      );
+
       const response = await fetch("/api/video-to-blog", {
         method: "POST",
-        body: formData,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          blobUrl: blob.url,
+          language: formData.get("language"),
+          tone: formData.get("tone"),
+          length: formData.get("length"),
+          targetAudience: formData.get("targetAudience"),
+          additionalInstructions: formData.get("additionalInstructions"),
+        }),
       });
       const payload = (await response.json().catch(() => ({}))) as
         | { success: true; data: VideoToBlogResult }
@@ -394,7 +420,7 @@ export function VideoToBlogStudio() {
 
       <p className="flex items-center justify-center gap-2 text-center text-xs text-[#82758a]">
         <FileText aria-hidden="true" className="size-3.5" />
-        Your recording is sent securely for transcription and is not stored by SpeakEasy.
+        Your recording is uploaded privately and deleted after processing.
       </p>
     </form>
   );

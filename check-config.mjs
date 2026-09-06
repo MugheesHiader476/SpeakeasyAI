@@ -15,6 +15,7 @@ const requiredVariables = [
   "SAFEPAY_APP_URL",
   "DATABASE_URL",
   "GROQ_API_KEY",
+  "BLOB_READ_WRITE_TOKEN",
 ];
 
 const errors = [];
@@ -74,7 +75,7 @@ try {
 if (errors.length > 0) {
   console.error("Configuration check failed:");
   for (const error of errors) console.error(`- ${error}`);
-  console.error("See .env.example for every required variable name.");
+  console.error("See README.md for every required variable name.");
   process.exit(1);
 }
 
