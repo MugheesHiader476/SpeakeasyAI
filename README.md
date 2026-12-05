@@ -1,5 +1,9 @@
 # SpeakEasy AI
 
+**Live demo:** [speakeasy-ai-ten.vercel.app](https://speakeasy-ai-ten.vercel.app)
+
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs) ![Groq](https://img.shields.io/badge/Groq-Whisper-F55036) ![Neon](https://img.shields.io/badge/Neon-PostgreSQL-00E599)
+
 SpeakEasy turns uploaded audio and video recordings into transcripts and
 structured blog articles. It uses Clerk for authentication, Groq for Whisper
 transcription and article generation, private Vercel Blob storage for media
